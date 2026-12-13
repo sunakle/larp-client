@@ -187,23 +187,26 @@ internal sealed class LauncherForm : Form
         AddLabel("L A R P",78,32,200,30,13,ForeColor).Font=new Font("Segoe UI Semibold",13);
         AddLabel("CLIENT",78,61,160,20,8,Brand.Muted);
         skinPreview = new SkinPreview { Left=46,Top=120,Width=240,Height=285,TabStop=false };
+        // SkinPreview (замороженный LauncherFeatures.cs) заливает фон сплошным BackColor —
+        // задаём цвет градиента в его вертикальном центре, чтобы блок не выделялся на градиенте.
+        skinPreview.BackColor = Brand.GradientColor(120+285/2, ClientSize.Height);
         skinPreview.Reload(); Controls.Add(skinPreview);
         skinButton = new ModernButton { Text="Скин и серверы",Left=36,Top=422,Width=260,Height=40,Font=new Font("Segoe UI",10),TabIndex=4 };
         skinButton.Click += delegate { using(var dialog=new SkinDialog()) { dialog.ShowDialog(this); skinPreview.Reload(); } };
         Controls.Add(skinButton);
         AddLabel("Minecraft "+config.version+"  /  Fabric",36,461,270,24,10,Brand.Muted);
         AddLabel("LARP  /  ЛОКАЛЬНЫЙ ПРОФИЛЬ",36,542,280,22,8,Brand.Muted);
-        AddLabel("ЛАУНЧЕР",380,35,260,24,9,Brand.Accent);
-        AddLabel("С возвращением",376,80,500,48,27,ForeColor).Font=new Font("Segoe UI Semibold",27);
+        // Eyebrow «ЛАУНЧЕР» рисуется посимвольно в Paint — TextRenderer не умеет межбуквенный интервал.
+        AddLabel("С возвращением",380,76,500,52,30,ForeColor).Font=new Font("Segoe UI Semibold",30);
         AddLabel("Настрой профиль — и возвращайся в игру.",380,139,480,28,10,Brand.Muted);
         AddLabel("Имя игрока",380,196,290,25,10,ForeColor);
         username = new TextBox {Left=16,Top=15,Width=448,MaxLength=16,Font=new Font("Segoe UI",12),BackColor=Brand.Surface,ForeColor=ForeColor,BorderStyle=BorderStyle.None,TabIndex=0,AccessibleName="Имя игрока"};
         Controls.Add(new FieldPanel(username){Left=380,Top=227,Width=484,Height=54,TabIndex=0});
         AddLabel("3–16 символов: латиница, цифры и _",380,289,484,22,9,Brand.Muted);
-        AddLabel("Оперативная память",380,333,260,24,10,ForeColor);
+        AddLabel("Оперативная память",380,337,260,24,10,ForeColor);
         memory = new NumericUpDown {Left=16,Top=14,Width=108,Minimum=2,Maximum=MemoryBudget.MaximumGb,Value=Math.Min(4,MemoryBudget.MaximumGb),Font=new Font("Segoe UI",12),BackColor=Brand.Surface,ForeColor=ForeColor,BorderStyle=BorderStyle.None,TabIndex=1,AccessibleName="Память в гигабайтах"};
-        Controls.Add(new FieldPanel(memory){Left=380,Top=367,Width=140,Height=52,TabIndex=1});
-        memoryInfo = AddLabel("",540,371,324,48,9,Brand.Muted);
+        Controls.Add(new FieldPanel(memory){Left=380,Top=371,Width=140,Height=52,TabIndex=1});
+        memoryInfo = AddLabel("",540,375,324,48,9,Brand.Muted);
         memoryTimer = new System.Windows.Forms.Timer { Interval=2500 };
         memoryTimer.Tick += delegate { UpdateMemoryInfo(); }; memoryTimer.Start(); UpdateMemoryInfo();
         FormClosed += delegate { memoryTimer.Dispose(); };
@@ -216,7 +219,11 @@ internal sealed class LauncherForm : Form
         status = AddLabel("Готов к запуску",380,519,484,26,9,Brand.Accent);
         AddLabel("Серверы с проверкой лицензии требуют вход Microsoft.",380,550,490,24,8,Brand.Muted);
         Paint += delegate(object sender,PaintEventArgs e) {
-            using(var pen=new Pen(Color.FromArgb(39,46,55))) {e.Graphics.DrawLine(pen,334,30,334,558);e.Graphics.DrawLine(pen,36,515,296,515);}
+            // Разделители — градиентные линии: прозрачные по краям, #272E38 в центре.
+            e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            DrawDivider(e.Graphics,new Rectangle(334,30,1,528),vertical:true);
+            DrawDivider(e.Graphics,new Rectangle(36,515,260,1),vertical:false);
+            DrawEyebrow(e.Graphics);
         };
         status.AutoEllipsis=true;
         ToolTip statusTip=new ToolTip(); statusTip.SetToolTip(status,status.Text);
@@ -243,6 +250,43 @@ internal sealed class LauncherForm : Form
         };
     }
 
+    // Фон окна: вертикальный градиент + радиальное свечение Accent за блоком ИГРАТЬ.
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        base.OnPaintBackground(e);
+        Brand.FillWindowGradient(e.Graphics,this,ClientRectangle);
+        using(var glow=new System.Drawing.Drawing2D.GraphicsPath()) {
+            glow.AddEllipse(530-320,477-320,640,640);
+            using(var brush=new System.Drawing.Drawing2D.PathGradientBrush(glow)) {
+                brush.CenterColor=Color.FromArgb(26,Brand.Accent); brush.SurroundColors=new[]{Color.FromArgb(0,Brand.Accent)};
+                e.Graphics.FillPath(brush,glow);
+            }
+        }
+    }
+    private void DrawEyebrow(Graphics graphics)
+    {
+        // Посимвольная отрисовка с фиксированным интервалом 2px между буквами.
+        graphics.TextRenderingHint=System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        using(var font=new Font("Segoe UI Semibold",9))
+        using(var brush=new SolidBrush(Brand.Accent))
+        {
+            float x=380,y=36;
+            foreach(char letter in "ЛАУНЧЕР")
+            {
+                string symbol=letter.ToString();
+                graphics.DrawString(symbol,font,brush,x,y);
+                x+=graphics.MeasureString(symbol,font).Width+2;
+            }
+        }
+    }
+    private void DrawDivider(Graphics graphics,Rectangle bounds,bool vertical)
+    {
+        using(var brush=new System.Drawing.Drawing2D.LinearGradientBrush(bounds,Color.Black,Color.Black,vertical?System.Drawing.Drawing2D.LinearGradientMode.Vertical:System.Drawing.Drawing2D.LinearGradientMode.Horizontal)) {
+            brush.InterpolationColors=new System.Drawing.Drawing2D.ColorBlend(3){Colors=new[]{Color.FromArgb(0,Brand.Divider),Color.FromArgb(255,Brand.Divider),Color.FromArgb(0,Brand.Divider)},Positions=new[]{0f,0.5f,1f}};
+            using(var pen=new Pen(brush)) graphics.DrawLine(pen,bounds.Left,bounds.Top,vertical?bounds.Left:bounds.Right,vertical?bounds.Bottom:bounds.Top);
+        }
+    }
+
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
     protected override void OnHandleCreated(EventArgs e) {
@@ -251,7 +295,8 @@ internal sealed class LauncherForm : Form
     }
     private Label AddLabel(string text, int left, int top, int width, int height, float size, Color color)
     {
-        Label label = new Label { Text = text, Left = left, Top = top, Width = width, Height = height, ForeColor = color, Font = new Font("Segoe UI", size), AutoSize = false };
+        // Прозрачная подложка: метка продолжает градиентный фон формы без прямоугольника.
+        Label label = new Label { Text = text, Left = left, Top = top, Width = width, Height = height, ForeColor = color, BackColor = Color.Transparent, Font = new Font("Segoe UI", size), AutoSize = false };
         Controls.Add(label);
         return label;
     }
@@ -414,15 +459,49 @@ internal sealed class LauncherForm : Form
 
 internal static class Brand
 {
-    internal static readonly Color Background = Color.FromArgb(15, 18, 23);
-    internal static readonly Color Surface = Color.FromArgb(25, 30, 37);
-    internal static readonly Color Muted = Color.FromArgb(145, 156, 170);
-    internal static readonly Color Accent = Color.FromArgb(145, 237, 194);
+    internal static readonly Color Background = Color.FromArgb(12, 16, 22);        // #0C1016, верх вертикального градиента окна
+    internal static readonly Color BackgroundBottom = Color.FromArgb(19, 26, 35);  // #131A23, низ градиента окна
+    internal static readonly Color Surface = Color.FromArgb(23, 29, 38);           // #171D26
+    internal static readonly Color SurfaceHover = Color.FromArgb(32, 40, 51);      // #202833
+    internal static readonly Color SurfacePressed = Color.FromArgb(37, 48, 64);    // #253040
+    internal static readonly Color FieldBorder = Color.FromArgb(44, 53, 66);       // #2C3542
+    internal static readonly Color Divider = Color.FromArgb(39, 46, 55);           // #272E38
+    internal static readonly Color Muted = Color.FromArgb(152, 162, 176);          // #98A2B0
+    internal static readonly Color Accent = Color.FromArgb(145, 237, 194);         // #91EDC2
+    internal static readonly Color AccentLight = Color.FromArgb(165, 243, 207);    // #A5F3CF, верх градиента primary-кнопки
+    internal static readonly Color AccentDark = Color.FromArgb(123, 220, 175);     // #7BDCAF, низ градиента primary-кнопки
+    // Фоновый градиент окна строится в координатах клиентского прямоугольника формы:
+    // кисть живёт в системе координат окна, а контролы заливаются прямоугольником,
+    // смещённым на их позицию в окне — подложки продолжают градиент без стыков (спек OD-2).
+    // Важно: brush.Transform не используем — в GDI+ он задаёт саму ориентацию градиента.
+    internal static System.Drawing.Drawing2D.LinearGradientBrush WindowGradientBrush(Form form)
+    {
+        Rectangle window = form.ClientRectangle;
+        return new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(window.X, window.Y, Math.Max(window.Width, 1), Math.Max(window.Height, 1)), Background, BackgroundBottom, System.Drawing.Drawing2D.LinearGradientMode.Vertical);
+    }
+    internal static void FillWindowGradient(Graphics graphics, Control control, Rectangle bounds)
+    {
+        Form form = control.FindForm();
+        if(form == null || control == form)
+        {
+            using(var brush = WindowGradientBrush(form)) graphics.FillRectangle(brush, bounds);
+            return;
+        }
+        Point origin = form.PointToClient(control.Parent == null ? control.Location : control.Parent.PointToScreen(control.Location));
+        using(var brush = WindowGradientBrush(form)) graphics.FillRectangle(brush, origin.X + bounds.X, origin.Y + bounds.Y, bounds.Width, bounds.Height);
+    }
     internal static System.Drawing.Drawing2D.GraphicsPath Round(RectangleF r, float radius)
     {
         var p = new System.Drawing.Drawing2D.GraphicsPath(); float d = radius * 2;
         p.AddArc(r.X,r.Y,d,d,180,90); p.AddArc(r.Right-d,r.Y,d,d,270,90);
         p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90); p.AddArc(r.X,r.Bottom-d,d,d,90,90); p.CloseFigure(); return p;
+    }
+    internal static Color Lighten(Color color,float amount){return Color.FromArgb(color.A,color.R+(int)((255-color.R)*amount),color.G+(int)((255-color.G)*amount),color.B+(int)((255-color.B)*amount));}
+    internal static Color Darken(Color color,float amount){return Color.FromArgb(color.A,(int)(color.R*(1-amount)),(int)(color.G*(1-amount)),(int)(color.B*(1-amount)));}
+    internal static Color GradientColor(int y,int height)
+    {
+        float t=height<=0?0:Math.Max(0f,Math.Min(1f,y/(float)height));
+        return Color.FromArgb((int)Math.Round(Background.R+(BackgroundBottom.R-Background.R)*t),(int)Math.Round(Background.G+(BackgroundBottom.G-Background.G)*t),(int)Math.Round(Background.B+(BackgroundBottom.B-Background.B)*t));
     }
     internal static void Logo(Graphics g, RectangleF bounds, Color color)
     {
@@ -467,6 +546,12 @@ internal static class Brand
 internal sealed class BrandView : Control
 {
     internal BrandView(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);BackColor=Brand.Background;}
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        // Подложка продолжает градиент формы, чтобы вокруг логотипа не было видно прямоугольника.
+        if(FindForm() is LauncherForm) Brand.FillWindowGradient(e.Graphics,this,ClientRectangle);
+        else e.Graphics.Clear(BackColor);
+    }
     protected override void OnPaint(PaintEventArgs e){Brand.Logo(e.Graphics,ClientRectangle,Color.White);}
 }
 internal sealed class ModernButton : Control, IButtonControl
@@ -492,22 +577,52 @@ internal sealed class ModernButton : Control, IButtonControl
     protected override void OnGotFocus(EventArgs e){Invalidate();base.OnGotFocus(e);}
     protected override void OnLostFocus(EventArgs e){pressed=false;Invalidate();base.OnLostFocus(e);}
     protected override void OnEnabledChanged(EventArgs e){pressed=false;hovered=false;Invalidate();base.OnEnabledChanged(e);}
-    protected override void OnPaintBackground(PaintEventArgs e){e.Graphics.Clear(Parent==null?BackColor:Parent.BackColor);}
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        // Подложка продолжает градиент формы, чтобы под кнопкой не было видно прямоугольника.
+        var form = FindForm();
+        if(form is LauncherForm) Brand.FillWindowGradient(e.Graphics,this,ClientRectangle);
+        else e.Graphics.Clear(Parent==null?BackColor:Parent.BackColor);
+    }
     protected override void OnPaint(PaintEventArgs e)
     {
         e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        Color fill=Primary?(hovered?Color.FromArgb(177,250,217):Brand.Accent):(hovered?Color.FromArgb(42,49,59):Brand.Surface);
-        if(pressed) fill=Primary?Color.FromArgb(115,210,168):Color.FromArgb(50,59,70);
-        if(!Enabled)fill=Color.FromArgb(43,57,51);
-        using(var p=Brand.Round(new RectangleF(1,1,Width-3,Height-3),12))using(var b=new SolidBrush(fill))e.Graphics.FillPath(b,p);
+        var bounds=new RectangleF(1,1,Width-3,Height-3);
+        if(Primary && Enabled)
+        {
+            // Мягкая тень под primary-кнопкой: рисуется до заливки.
+            using(var shadow=Brand.Round(new RectangleF(1,4,Width-3,Height-3),14))using(var b=new SolidBrush(Color.FromArgb(89,Color.Black)))e.Graphics.FillPath(b,shadow);
+            Color top=hovered?Brand.Lighten(Brand.AccentLight,0.08f):Brand.AccentLight, bottom=hovered?Brand.Lighten(Brand.AccentDark,0.08f):Brand.AccentDark;
+            if(pressed){top=Brand.Darken(top,0.12f);bottom=Brand.Darken(bottom,0.12f);}
+            using(var p=Brand.Round(bounds,14))using(var b=new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(bounds.X,bounds.Y,bounds.Width,bounds.Height),top,bottom,System.Drawing.Drawing2D.LinearGradientMode.Vertical))e.Graphics.FillPath(b,p);
+        }
+        else
+        {
+            Color fill=!Enabled?Color.FromArgb(43,57,51):pressed?Brand.SurfacePressed:hovered?Brand.SurfaceHover:Brand.Surface;
+            using(var p=Brand.Round(bounds,12))using(var b=new SolidBrush(fill))e.Graphics.FillPath(b,p);
+        }
         TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,Enabled?(Primary?Color.FromArgb(14,31,24):Color.White):Brand.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
         if(Enabled && Focused)using(var p=Brand.Round(new RectangleF(4,4,Width-9,Height-9),9))using(var pen=new Pen(Primary?Color.FromArgb(48,108,79):Brand.Accent))e.Graphics.DrawPath(pen,p);
-        else if(Enabled && isDefault && !Primary)using(var p=Brand.Round(new RectangleF(1,1,Width-3,Height-3),12))using(var pen=new Pen(Brand.Accent))e.Graphics.DrawPath(pen,p);
+        else if(Enabled && isDefault && !Primary)using(var p=Brand.Round(bounds,12))using(var pen=new Pen(Brand.Accent))e.Graphics.DrawPath(pen,p);
     }
 }
 internal sealed class FieldPanel : Panel
 {
     private Control input;
-    internal FieldPanel(Control child){input=child;BackColor=Brand.Background;Controls.Add(child);child.Enter+=delegate{Invalidate();};child.Leave+=delegate{Invalidate();};SetStyle(ControlStyles.OptimizedDoubleBuffer,true);}
-    protected override void OnPaint(PaintEventArgs e){e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;using(var p=Brand.Round(new RectangleF(1,1,Width-3,Height-3),10)){using(var b=new SolidBrush(Brand.Surface))e.Graphics.FillPath(b,p);using(var pen=new Pen(input.ContainsFocus?Brand.Accent:Color.FromArgb(49,58,70)))e.Graphics.DrawPath(pen,p);}}
+    internal FieldPanel(Control child){input=child;BackColor=Brand.Background;Controls.Add(child);child.Enter+=delegate{Invalidate();};child.Leave+=delegate{Invalidate();};SetStyle(ControlStyles.OptimizedDoubleBuffer|ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint,true);}
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        // Подложка продолжает градиент формы, чтобы под полем не было видно прямоугольника.
+        if(FindForm() is LauncherForm) Brand.FillWindowGradient(e.Graphics,this,ClientRectangle);
+        else base.OnPaintBackground(e);
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using(var p=Brand.Round(new RectangleF(1,1,Width-3,Height-3),12))
+        {
+            using(var b=new SolidBrush(Brand.Surface))e.Graphics.FillPath(b,p);
+            using(var pen=new Pen(input.ContainsFocus?Brand.Accent:Brand.FieldBorder,input.ContainsFocus?1.5f:1f))e.Graphics.DrawPath(pen,p);
+        }
+    }
 }
